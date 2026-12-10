@@ -64,6 +64,7 @@ body.muted .i-on,body:not(.muted) .i-off{display:none}
 .meta{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;width:100%;max-width:520px;margin:12px auto 0;padding:0 2px}
 .hl{display:inline-block;font:800 14px/1.35 Archivo,sans-serif;color:#121212;padding:1px 9px;white-space:nowrap;background:linear-gradient(100deg,transparent 1%,var(--c) 3% 97%,transparent 99%) no-repeat;background-size:100% 100%;border-radius:3px 9px 4px 10px}
 .slide.act .hl{animation:swipe .45s ease-out}
+.new{font:800 11px/1 Archivo,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-left:8px;vertical-align:2px}
 @keyframes swipe{from{background-size:0 100%}}
 .topic{margin:0;flex:1 1 220px;font-weight:600;line-height:1.35}
 .src{font-size:13px;color:var(--mut);white-space:nowrap}
@@ -123,7 +124,10 @@ textarea{resize:vertical;min-height:96px}
 .sl{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.2em;align-items:center;gap:10px}
 .sl input{accent-color:var(--c);width:100%;height:32px}
 .sl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--mut);font-size:14px}
-.subrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.subrow{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n d" "c c" "q q";gap:8px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:14px}
+.subrow>input{grid-area:n}.subrow>.sw{grid-area:c}.subrow>[data-f=del]{grid-area:d}.subrow>textarea{grid-area:q;min-height:88px;font-size:15px}
+.rb.on{background:var(--ink);color:#121212;border-color:var(--ink)}
+.src{max-width:45%;overflow:hidden;text-overflow:ellipsis}
 .sw{display:flex;gap:4px;flex-wrap:wrap}
 .sw button{width:28px;height:28px;border-radius:7px;border:2px solid transparent;background:var(--c)}
 .sw button.sel{border-color:var(--ink)}
@@ -206,12 +210,29 @@ body.dragging #drop{display:grid}
 </dialog>
 
 <dialog class="sheet" id="pre" aria-labelledby="preT">
-  <div class="sh"><h2 id="preT">Presets and subjects</h2><button class="ib x" value="pre" aria-label="Close"></button></div>
+  <div class="sh"><h2 id="preT">Presets and settings</h2><button class="ib x" value="pre" aria-label="Close"></button></div>
   <div class="sb">
+    <h3>Endless mode</h3>
+    <p class="note" id="endStat"></p>
+    <div class="row"><input id="ytKey" type="password" placeholder="Paste your YouTube API key" autocomplete="off" spellcheck="false" aria-label="YouTube API key" style="flex:1 1 220px"><button class="btn primary" id="keySave">Save key</button><button class="btn" id="keyOff">Turn off</button></div>
+    <details><summary>How to get a free YouTube key (about 5 minutes)</summary>
+      <ol>
+        <li>Go to <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> and sign in with any Google account.</li>
+        <li>At the top, open the project picker → <i>New project</i>. Any name works. Create it.</li>
+        <li>Search the top bar for <i>YouTube Data API v3</i> and click <i>Enable</i>.</li>
+        <li>Go to <i>APIs &amp; Services → Credentials → Create credentials → API key</i>. Copy the key.</li>
+        <li>Click the new key. Under <i>Application restrictions</i> pick <i>Websites</i> and add <b id="refHint"></b>. Under <i>API restrictions</i> pick <i>YouTube Data API v3</i>. Save.</li>
+        <li>Paste the key above and tap <i>Save key</i>. The free allowance covers about 100 searches a day, roughly 1,500 new Shorts.</li>
+      </ol>
+    </details>
+    <label class="lab" for="block">Never show found videos whose title or channel contains</label>
+    <textarea id="block" rows="3" style="min-height:88px"></textarea>
+    <h3>Presets</h3>
     <p class="note">A preset is a mix of subjects. Slide a subject up to see more of it, or to zero to hide it.</p>
     <div id="preL" style="display:grid;gap:12px"></div>
     <button class="btn" id="preNew">New preset</button>
     <h3>Subjects</h3>
+    <p class="note">Search topics are what endless mode looks for in each subject, separated by commas.</p>
     <div id="subL" style="display:grid;gap:10px"></div>
     <button class="btn" id="subNew">New subject</button>
     <h3>Recall check</h3>
@@ -239,7 +260,9 @@ const sv=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 const I={plus:sv('<path d="M12 5v14M5 12h14"/>'),lib:sv('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/>'),x:sv('<path d="M6 6l12 12M18 6L6 18"/>'),
  on:sv('<path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>'),off:sv('<path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M17 10l4 4M21 10l-4 4"/>'),
  tag:sv('<path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.3"/>'),check:sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),ext:sv('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
- up:sv('<path d="M6 15l6-6 6 6"/>'),down:sv('<path d="M6 9l6 6 6-6"/>'),trash:sv('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>')};
+ up:sv('<path d="M6 15l6-6 6 6"/>'),down:sv('<path d="M6 9l6 6 6-6"/>'),trash:sv('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+ save:sv('<path d="M6 4h12v16l-6-4-6 4z"/>'),nope:sv('<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>')};
+const AHEAD=3;
 const P={yt:'YouTube',tt:'TikTok',ig:'Instagram'};
 const PAL=['#ffe14d','#ff8ac2','#8be38f','#ffb054','#7cc8ff','#c6a8ff','#5ee0d0','#ff7a6b'];
 const SEED=[
@@ -249,13 +272,25 @@ const SEED=[
  ['yt','o5gqZxsknOg','bio','DNA replication: helicase, polymerase, leading and lagging strands'],['yt','do-ZOuZuneA','bio','Action potential: depolarisation and repolarisation'],
  ['yt','8LqbloYi7f8','bchm','Krebs cycle in one minute'],['yt','_FkJ3VaSzzA','bchm','Michaelis–Menten kinetics: reading the graphs'],
  ['yt','RVwK2VOXWS0','psy','Classical vs operant conditioning'],['yt','Ss07UgHFqZU','psy','Cognitive dissonance']];
-const fresh=()=>({v:1,every:8,active:'p-phys',
- subjects:[{id:'phys',name:'Physics',color:'#ffe14d'},{id:'chem',name:'Chemistry',color:'#ff8ac2'},{id:'bio',name:'Biology',color:'#8be38f'},{id:'bchm',name:'Biochem',color:'#ffb054'},{id:'psy',name:'Psych/Soc',color:'#7cc8ff'},{id:'brk',name:'Breather',color:'#c6a8ff'}],
+const DEF_Q={
+ phys:"kinematics, Newton's laws, work energy power, momentum collisions, circular motion, fluids Bernoulli, electrostatics Coulomb's law, circuits Ohm's law, magnetism, sound waves Doppler effect, light optics lenses, thermodynamics, radioactive decay half life",
+ chem:"atomic structure, periodic trends, chemical bonding, stoichiometry, gas laws, enthalpy thermochemistry, reaction kinetics, chemical equilibrium Le Chatelier, acids and bases pH, buffers, electrochemistry, SN1 SN2 reactions, organic functional groups, stereochemistry chirality",
+ bio:"cell organelles, membrane transport, mitosis meiosis, DNA replication, transcription translation, Mendelian genetics, action potential neuron, endocrine hormones, heart cardiovascular system, respiratory system, kidney nephron, immune system, digestive system, muscle contraction",
+ bchm:"amino acids, protein structure, enzyme kinetics, glycolysis, Krebs cycle, electron transport chain, fatty acid metabolism, gluconeogenesis, nucleotides DNA structure",
+ psy:"classical conditioning, operant conditioning, memory psychology, cognitive biases, sleep stages, personality theories, conformity social psychology, sociology theories, stress psychology, motivation and emotion theories",
+ brk:"satisfying science experiments, cool physics demos"};
+const DEF_BLOCK='prank, skit, meme, funny, comedy, reaction, challenge, asmr, gone wrong, troll';
+const fresh=()=>({v:1,every:8,active:'p-phys',ytKey:'',block:DEF_BLOCK,found:[],hidden:[],disc:{},
+ subjects:[{id:'phys',name:'Physics',color:'#ffe14d'},{id:'chem',name:'Chemistry',color:'#ff8ac2'},{id:'bio',name:'Biology',color:'#8be38f'},{id:'bchm',name:'Biochem',color:'#ffb054'},{id:'psy',name:'Psych/Soc',color:'#7cc8ff'},{id:'brk',name:'Breather',color:'#c6a8ff'}].map(s=>({...s,q:DEF_Q[s.id]})),
  presets:[{id:'p-phys',name:'Physics',w:{phys:100}},{id:'p-chem',name:'Chemistry',w:{chem:100}},{id:'p-bio',name:'Bio + biochem',w:{bio:60,bchm:40}},{id:'p-psy',name:'Psych/Soc',w:{psy:100}},{id:'p-mix',name:'Mixed review',w:{phys:20,chem:20,bio:20,bchm:20,psy:20}},{id:'p-brk',name:'Mixed + breaks',w:{phys:18,chem:18,bio:18,bchm:18,psy:18,brk:10}}],
  items:SEED.map(([p,vid,s,t,u],k)=>({id:'s'+k,p,vid,s,t,u:u||(p==='yt'?'https://www.youtube.com/shorts/'+vid:''),at:Date.now(),seen:0,sample:true}))});
 let S=null;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||S.v!==1||!Array.isArray(S.items))S=fresh();
+/* fill in fields added after the first version so existing libraries keep working */
+if(!Array.isArray(S.found))S.found=[];if(!Array.isArray(S.hidden))S.hidden=[];if(!S.disc||typeof S.disc!=='object')S.disc={};
+if(typeof S.ytKey!=='string')S.ytKey='';if(typeof S.block!=='string')S.block=DEF_BLOCK;
+for(const s of S.subjects)if(typeof s.q!=='string')s.q=DEF_Q[s.id]||'';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 let muted=true;
 const sub=id=>S.subjects.find(s=>s.id===id)||{id,name:'Unsorted',color:'#9a9aa0'};
@@ -263,6 +298,8 @@ const preset=()=>S.presets.find(p=>p.id===S.active)||S.presets[0];
 const avail=p=>S.items.filter(i=>!i.done&&(p.w[i.s]||0)>0);
 const origUrl=it=>it.u||(it.p==='yt'?'https://www.youtube.com/shorts/'+it.vid:it.p==='ig'?'https://www.instagram.com/reel/'+it.vid+'/':'https://www.tiktok.com/@/video/'+it.vid);
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+let keyBad=false;
+const endless=()=>!!S.ytKey&&!keyBad;
 
 /* ---------- top bar ---------- */
 $('#openAdd').innerHTML=I.plus;$('#openLib').innerHTML=I.lib;
@@ -270,7 +307,7 @@ document.querySelectorAll('.x').forEach(b=>{b.innerHTML=I.x;b.onclick=()=>$('#'+
 function renderChips(){
   $('#chips').innerHTML=S.presets.map(p=>{
     const mix=S.subjects.filter(s=>(p.w[s.id]||0)>0).map(s=>`<i style="flex:${+p.w[s.id]};background:${col(s.color)}"></i>`).join('');
-    return `<button class="chip${p.id===S.active?' on':''}" data-p="${esc(p.id)}" aria-pressed="${p.id===S.active}">${esc(p.name)}<em>${avail(p).length}</em><span class="mix">${mix}</span></button>`;
+    return `<button class="chip${p.id===S.active?' on':''}" data-p="${esc(p.id)}" aria-pressed="${p.id===S.active}">${esc(p.name)}<em>${avail(p).length}${endless()?'+':''}</em><span class="mix">${mix}</span></button>`;
   }).join('')+'<button class="chip edit" data-edit="1">Edit presets</button>';
 }
 $('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.edit)return openPre();if(b.dataset.p!==S.active){S.active=b.dataset.p;save();renderChips();resetFeed()}};
@@ -279,21 +316,28 @@ $('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dat
 const feed=$('#feed');
 let q=[],act=-1,round=1,sess={},recent=[],since=0;
 const io=new IntersectionObserver(es=>{for(const x of es)if(x.isIntersecting&&x.intersectionRatio>=.6)setActive(+x.target.dataset.i)},{root:feed,threshold:[.6]});
+/* found Shorts that haven't been watched or queued yet */
+const unseenFound=sid=>S.found.filter(f=>f.s===sid&&!f.seen&&!sess[f.id]&&!f.bad);
+const rand=a=>a[Math.floor(Math.random()*a.length)];
 function pick(){
-  const p=preset(),pool=avail(p);
-  if(!pool.length)return null;
-  if(pool.length>=3&&pool.every(i=>(sess[i.id]||0)>=round)){round++;return{type:'round',n:pool.length}}
-  /* weights decide how often a subject comes up; inside a subject every reel plays once before any repeats */
-  let subs=[...new Set(pool.filter(i=>!recent.includes(i.id)).map(i=>i.s))];
-  if(!subs.length)subs=[...new Set(pool.map(i=>i.s))];
-  let r=Math.random()*subs.reduce((a,s)=>a+ +p.w[s],0),pickS=subs[0];
-  for(const s of subs){r-=p.w[s];if(r<=0){pickS=s;break}}
-  let c=pool.filter(i=>i.s===pickS);
-  const nr=c.filter(i=>!recent.includes(i.id));if(nr.length)c=nr;
-  const lo=Math.min(...c.map(i=>sess[i.id]||0));c=c.filter(i=>(sess[i.id]||0)===lo);
-  const lo2=Math.min(...c.map(i=>i.seen||0));c=c.filter(i=>(i.seen||0)===lo2);
-  const it=c[Math.floor(Math.random()*c.length)];
-  sess[it.id]=(sess[it.id]||0)+1;recent=[it.id,...recent].slice(0,Math.min(3,pool.length-1));
+  const p=preset(),subs=S.subjects.filter(s=>(+p.w[s.id]||0)>0).map(s=>s.id);
+  subs.forEach(s=>discover(s));
+  const lib=S.items.filter(i=>!i.done&&!i.bad&&subs.includes(i.s));
+  const anyFound=subs.some(s=>unseenFound(s).length);
+  if(!lib.length&&!anyFound)return null;
+  if(!anyFound&&!endless()&&lib.length>=3&&lib.every(i=>(sess[i.id]||0)>=round)){round++;return{type:'round',n:lib.length}}
+  /* weights decide how often a subject comes up. Inside a subject: your saved reels first, then newly found Shorts, then saved reels again */
+  let opts=subs.filter(s=>unseenFound(s).length||lib.some(i=>i.s===s&&!recent.includes(i.id)));
+  if(!opts.length)opts=subs.filter(s=>lib.some(i=>i.s===s));
+  let r=Math.random()*opts.reduce((a,s)=>a+ +p.w[s],0),ps=opts[0];
+  for(const s of opts){r-=p.w[s];if(r<=0){ps=s;break}}
+  const mine=lib.filter(i=>i.s===ps&&!recent.includes(i.id)),fresh=mine.filter(i=>!sess[i.id]),fnd=unseenFound(ps);
+  let it;
+  if(fresh.length){const lo=Math.min(...fresh.map(i=>i.seen||0));it=rand(fresh.filter(i=>(i.seen||0)===lo))}
+  else if(fnd.length)it=fnd[0];
+  else if(busy[ps])return null; /* new Shorts are on the way: wait for them rather than queue repeats */
+  else{let c=mine.length?mine:lib.filter(i=>i.s===ps);if(!c.length)return null;const lo=Math.min(...c.map(i=>sess[i.id]||0));it=rand(c.filter(i=>(sess[i.id]||0)===lo))}
+  sess[it.id]=(sess[it.id]||0)+1;recent=[it.id,...recent].slice(0,3);
   return{type:'v',it};
 }
 function extend(n){
@@ -304,60 +348,185 @@ function extend(n){
       q.push({type:'check',its});since=0;addSlide(q.length-1);continue;
     }
     const e=pick();
-    if(!e){if(!q.length){q.push({type:'empty'});addSlide(0)}return}
+    if(!e){if(!q.length){q.push({type:Object.values(busy).some(Boolean)?'wait':'empty'});addSlide(0)}return}
     q.push(e);addSlide(q.length-1);if(e.type==='v')since++;
   }
+}
+
+/* ---------- endless: find new YouTube Shorts per subject ---------- */
+const busy={};
+const tx=document.createElement('textarea');
+const decode=s=>{tx.innerHTML=String(s||'');return tx.value};
+const blockList=()=>S.block.split(',').map(w=>w.trim().toLowerCase()).filter(Boolean);
+async function discover(sid){
+  if(!endless()||busy[sid]||S.quotaDay===today())return;
+  if(unseenFound(sid).length>=8)return;
+  const s=S.subjects.find(x=>x.id===sid);if(!s)return;
+  const topics=(s.q||'').split(',').map(t=>t.trim()).filter(Boolean);if(!topics.length)return;
+  const d=S.disc[sid]&&S.disc[sid].tok?S.disc[sid]:(S.disc[sid]={i:0,tok:{},done:[]});
+  let topic=null;
+  for(let k=0;k<topics.length;k++){const t=topics[(d.i+k)%topics.length];if(!d.done.includes(t)){topic=t;d.i=(d.i+k+1)%topics.length;break}}
+  if(!topic)return;
+  busy[sid]=true;
+  const u=new URL('https://www.googleapis.com/youtube/v3/search');
+  const ps={part:'snippet',type:'video',videoDuration:'short',videoEmbeddable:'true',safeSearch:'strict',relevanceLanguage:'en',maxResults:'25',q:topic+' explained #shorts',key:S.ytKey};
+  if(d.tok[topic])ps.pageToken=d.tok[topic];
+  for(const k in ps)u.searchParams.set(k,ps[k]);
+  try{
+    const j=await(await fetch(u)).json();
+    if(j.error){
+      const why=String((j.error.errors&&j.error.errors[0]&&j.error.errors[0].reason)||j.error.status||'');
+      if(/quota|rateLimit/i.test(why)){S.quotaDay=today();toast("Today's YouTube search limit is used up. Your saved reels keep playing.")}
+      else{keyBad=true;toast('Your YouTube key was not accepted. Check it in Edit presets.')}
+    }else{
+      const known=new Set([...S.items.map(i=>i.p+i.vid),...S.found.map(f=>'yt'+f.vid),...S.hidden.map(v=>'yt'+v)]),bl=blockList();
+      for(const r of j.items||[]){
+        const vid=r.id&&r.id.videoId,sn=r.snippet||{};
+        if(!/^[\w-]{11}$/.test(vid||'')||known.has('yt'+vid)||(sn.liveBroadcastContent&&sn.liveBroadcastContent!=='none'))continue;
+        const title=decode(sn.title),ch=decode(sn.channelTitle),hay=(title+' '+ch).toLowerCase();
+        if(bl.some(w=>hay.includes(w)))continue;
+        known.add('yt'+vid);S.found.push({id:'f'+vid,p:'yt',vid,s:sid,t:clean(title)||title.slice(0,90),ch:ch.slice(0,60),found:1,seen:0,at:Date.now()});
+      }
+      if(j.nextPageToken)d.tok[topic]=j.nextPageToken;else d.done.push(topic);
+      if(S.found.length>2000)S.found=S.found.slice(-2000);
+      save();
+    }
+  }catch(e){}
+  busy[sid]=false;
+  renderChips();
+  if(q.length===1&&(q[0].type==='wait'||q[0].type==='empty'))resetFeed();
+  else if(act>=0&&q.length-act<8){extend(8);win()}
 }
 function slideHTML(e){
   if(e.type==='v'){const it=e.it,s=sub(it.s);
     return `<div class="stage"><div class="frame ${it.p}"><div class="ph" style="--c:${col(s.color)}"><b>${esc(it.t||'Untitled reel')}</b><span>${P[it.p]}${it.p==='ig'?' · tap play inside the post. Reels with licensed music only play on Instagram.':''}</span></div></div>
     <div class="rail"><button class="rb nav" data-act="prev" aria-label="Previous">${I.up}</button><button class="rb nav" data-act="next" aria-label="Next">${I.down}</button>
     <button class="rb" data-act="mute" aria-label="Sound on or off"><span class="i-on">${I.on}</span><span class="i-off">${I.off}</span></button>
-    <button class="rb" data-act="move" aria-label="Move to another subject">${I.tag}</button><button class="rb" data-act="done" aria-label="Mark learned and hide">${I.check}</button>
+    ${it.found?`<button class="rb${it.saved?' on':''}" data-act="save" aria-label="Save to my library" title="Save">${I.save}</button><button class="rb" data-act="hide" aria-label="Not useful, never show again" title="Not useful">${I.nope}</button>`
+      :`<button class="rb" data-act="move" aria-label="Move to another subject">${I.tag}</button><button class="rb" data-act="done" aria-label="Mark learned and hide">${I.check}</button>`}
     <a class="rb" href="${esc(origUrl(it))}" target="_blank" rel="noopener" aria-label="Open original">${I.ext}</a></div></div>
-    <div class="meta"><span class="hl" style="--c:${col(s.color)}">${esc(s.name)}</span><p class="topic">${esc(it.t||'Untitled reel')}</p><span class="src">${P[it.p]}</span></div>`}
+    <div class="meta"><span class="hl" style="--c:${col(s.color)}">${esc(s.name)}</span>${it.found?'<span class="new">New</span>':''}<p class="topic">${esc(it.t||'Untitled reel')}</p><span class="src">${it.found?'New · '+esc(it.ch||'YouTube'):P[it.p]}</span></div>`}
   const nm=esc(preset().name);
+  if(e.type==='wait')return `<div class="card"><h2>Finding Shorts for ${nm}…</h2><p>Searching YouTube for each subject in this preset. This takes a second or two.</p></div>`;
   if(e.type==='check')return `<div class="card"><h2>Recall check</h2><p>Before the next one: could you explain each of these out loud without rewatching?</p><ul>${e.its.map(it=>`<li><div><span class="hl" style="--c:${col(sub(it.s).color)}">${esc(sub(it.s).name)}</span><b>${esc(it.t||'Untitled reel')}</b></div><div class="yn"><button data-act="got" data-id="${esc(it.id)}">Got it</button><button data-act="again" data-id="${esc(it.id)}">Again</button></div></li>`).join('')}</ul><p>“Again” brings it back in a couple of reels. Swipe up to keep going.</p></div>`;
-  if(e.type==='round')return `<div class="card"><h2>That's everything in ${nm}</h2><p>You've seen all ${e.n} reels in this preset. Keep swiping to go round again, or add more links.</p><div class="row"><button class="btn primary" data-act="add">Add reels</button><button class="btn" data-act="next">Go round again</button></div></div>`;
-  return `<div class="card"><h2>No reels in ${nm} yet</h2><p>Paste links from Instagram, TikTok or YouTube and tag them with a subject in this preset, or turn up a subject in the preset's mix.</p><div class="row"><button class="btn primary" data-act="add">Add reels</button><button class="btn" data-act="pre">Edit presets</button></div></div>`;
+  if(e.type==='round')return `<div class="card"><h2>That's everything in ${nm}</h2><p>You've seen all ${e.n} reels in this preset. Keep swiping to go round again, add more links, or turn on endless mode so new Shorts keep coming.</p><div class="row"><button class="btn primary" data-act="pre">Turn on endless mode</button><button class="btn" data-act="add">Add reels</button></div></div>`;
+  return `<div class="card"><h2>No reels in ${nm} yet</h2><p>Paste links from Instagram, TikTok or YouTube and tag them with a subject in this preset, turn up a subject in the preset's mix, or turn on endless mode.</p><div class="row"><button class="btn primary" data-act="add">Add reels</button><button class="btn" data-act="pre">Edit presets</button></div></div>`;
 }
 function addSlide(i){const el=document.createElement('section');el.className='slide';el.dataset.i=i;el.innerHTML=slideHTML(q[i]);feed.appendChild(el);io.observe(el)}
-function rebuildFrom(k){for(const el of [...feed.children])if(+el.dataset.i>=k){io.unobserve(el);el.remove()}for(let j=k;j<q.length;j++)addSlide(j)}
-function resetFeed(){for(const el of [...feed.children])io.unobserve(el);feed.innerHTML='';q=[];act=-1;round=1;sess={};recent=[];since=0;feed.scrollTop=0;extend(10);
+function rebuildFrom(k){for(const el of [...feed.children])if(+el.dataset.i>=k){unmount(el);io.unobserve(el);el.remove()}for(let j=k;j<q.length;j++)addSlide(j)}
+function resetFeed(){for(const el of [...feed.children]){unmount(el);io.unobserve(el)}feed.innerHTML='';q=[];act=-1;round=1;sess={};recent=[];since=0;feed.scrollTop=0;extend(10);
   const on=$('#chips .on');on&&on.scrollIntoView({inline:'nearest',block:'nearest'})}
 function refreshAhead(){
-  if(!q.length||q[0].type==='empty'||act<0)return resetFeed();
+  if(!q.length||q[0].type==='empty'||q[0].type==='wait'||act<0)return resetFeed();
   q.length=act+1;sess={};since=0;
   for(const e of q){if(e.type==='v'){sess[e.it.id]=(sess[e.it.id]||0)+1;since++}if(e.type==='check')since=0}
-  rebuildFrom(act+1);extend(8);
+  rebuildFrom(act+1);extend(8);win();
 }
-const embed=(it,auto)=>it.p==='yt'?`https://www.youtube.com/embed/${it.vid}?enablejsapi=1&playsinline=1&rel=0&loop=1&playlist=${it.vid}&autoplay=${auto?1:0}&mute=${muted?1:0}&origin=${encodeURIComponent(location.origin)}`
-  :it.p==='tt'?`https://www.tiktok.com/player/v1/${it.vid}?autoplay=${auto?1:0}&loop=1&rel=0&music_info=1&description=1&native_context_menu=0&closed_caption=1`
-  :`https://www.instagram.com/p/${it.vid}/embed/`;
-function cmd(f,it,what){
-  const w=f&&f.contentWindow;if(!w)return;
-  if(it.p==='yt')w.postMessage(JSON.stringify({event:'command',func:{play:'playVideo',pause:'pauseVideo',mute:'mute',unmute:'unMute'}[what],args:[]}),'*');
-  if(it.p==='tt')w.postMessage({'x-tiktok-player':true,type:{play:'play',pause:'pause',mute:'mute',unmute:'unMute'}[what]},'*');
+/* ---------- players: the current reel plays, 1 behind stays paused, AHEAD reels are loaded and buffered ---------- */
+const live=new Set(),wins=new Map();
+let ytReady=false,ytFallback=false;const ytWait=[];
+window.onYouTubeIframeAPIReady=()=>{ytReady=true;ytWait.splice(0).forEach(f=>f())};
+setTimeout(()=>{if(!ytReady){ytFallback=true;ytWait.splice(0).forEach(f=>f())}},6000);
+function frameEl(src,title){const f=document.createElement('iframe');f.src=src;f.title=title;f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write';f.allowFullscreen=true;f.referrerPolicy='strict-origin-when-cross-origin';return f}
+function mount(el,it){
+  const fr=el.querySelector('.frame'),rec={it,ready:false,state:-1,want:'warm',warmed:false};el._rec=rec;live.add(el);
+  if(it.p==='yt'){
+    const make=()=>{
+      if(el._rec!==rec)return;
+      if(window.YT&&YT.Player){
+        const host=document.createElement('div');fr.appendChild(host);
+        rec.player=new YT.Player(host,{videoId:it.vid,playerVars:{playsinline:1,rel:0,loop:1,playlist:it.vid,mute:1,autoplay:0,origin:location.origin},
+          events:{onReady:()=>{rec.ready=true;apply(rec)},onStateChange:ev=>onState(rec,ev.data),onError:()=>onErr(el,rec)}});
+      }else{ /* the YouTube script did not load: plain embed, controlled by messages */
+        rec.f=frameEl(`https://www.youtube.com/embed/${it.vid}?enablejsapi=1&playsinline=1&rel=0&loop=1&playlist=${it.vid}&mute=1&origin=${encodeURIComponent(location.origin)}`,it.t||'YouTube video');
+        rec.f.onload=()=>{rec.ready=true;apply(rec)};fr.appendChild(rec.f);
+      }
+    };
+    ytReady||ytFallback?make():ytWait.push(make);
+  }else if(it.p==='tt'){
+    rec.f=frameEl(`https://www.tiktok.com/player/v1/${it.vid}?autoplay=0&loop=1&rel=0&music_info=1&description=1&native_context_menu=0&closed_caption=1`,it.t||'TikTok video');
+    /* TikTok's player doesn't reliably say when it's ready, so treat a loaded frame as ready */
+    rec.f.onload=()=>setTimeout(()=>{if(!rec.ready){rec.ready=true;apply(rec)}},400);
+    fr.appendChild(rec.f);wins.set(rec.f.contentWindow,rec);
+  }else{
+    rec.f=frameEl(`https://www.instagram.com/p/${it.vid}/embed/`,it.t||'Instagram reel');fr.appendChild(rec.f);
+  }
 }
-function mount(fr,it,auto){const f=document.createElement('iframe');f.src=embed(it,auto);f.title=it.t||P[it.p]+' video';f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write';f.allowFullscreen=true;f.referrerPolicy='strict-origin-when-cross-origin';fr.appendChild(f);return f}
+function unmount(el){
+  const rec=el._rec;if(!rec)return;
+  clearTimeout(rec.t);
+  try{rec.player&&rec.player.destroy()}catch(e){}
+  if(rec.f){wins.delete(rec.f.contentWindow);rec.f.remove()}
+  el.querySelectorAll('.frame>:not(.ph)').forEach(n=>n.remove());
+  el._rec=null;live.delete(el);
+}
+function ctl(rec,what){
+  const it=rec.it;
+  if(rec.player){const p=rec.player;try{({play:()=>p.playVideo(),pause:()=>p.pauseVideo(),mute:()=>p.mute(),unmute:()=>p.unMute(),seek0:()=>p.seekTo(0,true)})[what]()}catch(e){}return}
+  const w=rec.f&&rec.f.contentWindow;if(!w)return;
+  if(it.p==='yt')w.postMessage(JSON.stringify({event:'command',func:{play:'playVideo',pause:'pauseVideo',mute:'mute',unmute:'unMute',seek0:'seekTo'}[what],args:what==='seek0'?[0,true]:[]}),'*');
+  if(it.p==='tt'){const m={play:['play'],pause:['pause'],mute:['mute'],unmute:['unMute'],seek0:['seekTo',0]}[what];w.postMessage({'x-tiktok-player':true,type:m[0],value:m[1]},'*')}
+}
+function apply(rec){
+  if(rec.it.p==='ig'||!rec.ready)return;
+  clearTimeout(rec.t);
+  if(rec.want==='play'){
+    ctl(rec,muted?'mute':'unmute');ctl(rec,'play');
+    if(!rec.player)[600,1500].forEach(t=>setTimeout(()=>{if(rec.want==='play'){ctl(rec,muted?'mute':'unmute');ctl(rec,'play')}},t));
+    /* if the browser blocks sound, play muted instead of sitting still */
+    if(!muted)rec.t=setTimeout(()=>{if(rec.want==='play'&&rec.player&&rec.state!==1&&rec.state!==3){setMuted(true)}},2500);
+  }else if(rec.want==='warm'){
+    if(rec.warmed||rec.it.p==='tt')return ctl(rec,'pause'); /* TikTok: loading the frame is the preload */
+    /* play a moment muted so the first seconds are buffered, then rewind and wait */
+    ctl(rec,'mute');ctl(rec,'play');
+    rec.t=setTimeout(()=>{if(rec.want==='warm'){ctl(rec,'pause');ctl(rec,'seek0');rec.warmed=true}},1800);
+  }
+  else ctl(rec,'pause');
+}
+function onState(rec,s){
+  rec.state=s;
+  if(s===1&&rec.want!=='play'){clearTimeout(rec.t);ctl(rec,'pause');if(rec.want==='warm'&&!rec.warmed){rec.warmed=true;ctl(rec,'seek0')}}
+}
+function onErr(el,rec){
+  const it=rec.it;it.bad=true;unmount(el);
+  el.querySelector('.ph span').textContent="This one won't play inside other apps. Open the original, or swipe on.";
+  if(!it.found)return;
+  S.found=S.found.filter(f=>f!==it);S.hidden.push(it.vid);save();
+  /* a found Short that won't embed: drop it from the feed before you reach it, or skip it if it's on screen */
+  if(q[act]&&q[act].it===it)return setTimeout(()=>{if(q[act]&&q[act].it===it)go(1)},900);
+  const k=q.findIndex((e,j)=>j>act&&e.type==='v'&&e.it===it);
+  if(k>act){q.splice(k,1);rebuildFrom(k);win()}
+}
+addEventListener('message',e=>{
+  const rec=wins.get(e.source);if(!rec)return;
+  let d=e.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(x){return}}
+  if(!d||!d['x-tiktok-player'])return;
+  if(d.type==='onPlayerReady'){rec.ready=true;apply(rec)}
+  else if(d.type==='onStateChange')onState(rec,d.value);
+});
 function setActive(i){
   if(i===act||!q[i])return;act=i;
-  if(q.length-i<6)extend(8);
-  for(const el of feed.children){
-    const j=+el.dataset.i,e=q[j];el.classList.toggle('act',j===i);
-    if(!e||e.type!=='v')continue;
-    const fr=el.querySelector('.frame');let f=fr.querySelector('iframe');
-    const near=e.it.p==='ig'?j===i:Math.abs(j-i)<=1;
-    if(near&&!f){f=mount(fr,e.it,j===i)}else if(!near&&f){f.remove();f=null}
-    if(!f)continue;
-    if(j===i){const ff=f,it=e.it;[150,700,1600].forEach(t=>setTimeout(()=>{if(act===j){cmd(ff,it,muted?'mute':'unmute');cmd(ff,it,'play')}},t))}
-    else cmd(f,e.it,'pause');
-  }
+  if(q.length-i<8)extend(10);
+  win();
+  for(const el of feed.querySelectorAll('.slide.act'))el.classList.remove('act');
+  feed.children[i]&&feed.children[i].classList.add('act');
   const e=q[i];if(e.type==='v'){e.it.seen=(e.it.seen||0)+1;e.it.last=Date.now();save()}
 }
+/* keep players loaded for 1 behind, the current one and AHEAD ahead; unload the rest */
+function win(){
+  const i=act,keep=new Set();
+  for(let j=Math.max(0,i-1);j<=i+AHEAD;j++){
+    const el=feed.children[j],e=q[j];if(!el||!e||e.type!=='v'||e.it.bad)continue;
+    const want=j===i?'play':j>i?'warm':'pause';
+    if(want==='pause'&&e.it.p==='ig')continue; /* Instagram can't be paused from outside, so unload it */
+    keep.add(el);if(!el._rec)mount(el,e.it);
+    el._rec.want=want;apply(el._rec);
+  }
+  for(const el of [...live])if(!keep.has(el))unmount(el);
+}
 const go=d=>{const el=feed.children[act+d];el&&el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})};
-const curFrame=()=>feed.children[act]&&feed.children[act].querySelector('iframe');
-function setMuted(m){muted=m;document.body.classList.toggle('muted',m);const e=q[act];if(e&&e.type==='v'){const f=curFrame();cmd(f,e.it,m?'mute':'unmute');if(!m)cmd(f,e.it,'play')}}
+function setMuted(m){muted=m;document.body.classList.toggle('muted',m);const el=feed.children[act],rec=el&&el._rec;if(rec){clearTimeout(rec.t);ctl(rec,m?'mute':'unmute');if(!m)ctl(rec,'play')}}
+document.addEventListener('visibilitychange',()=>{const el=feed.children[act],rec=el&&el._rec;if(!rec)return;if(document.hidden)ctl(rec,'pause');else apply(rec)});
 let moving=null;
 feed.onclick=e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
@@ -366,11 +535,16 @@ feed.onclick=e=>{
   if(a==='mute')return setMuted(!muted);
   if(a==='move'){moving=en.it;renderPick($('#moveSub'),en.it.s);return $('#move').showModal()}
   if(a==='done'){const it=en.it;it.done=true;save();renderChips();toast('Marked learned and hidden',()=>{it.done=false;save();renderChips();refreshAhead()});refreshAhead();return go(1)}
+  if(a==='save'){const it=en.it;if(it.saved)return toast('Already in your library');
+    it.saved=1;S.items.push({id:uid(),p:'yt',vid:it.vid,u:'https://www.youtube.com/shorts/'+it.vid,s:it.s,t:it.t,at:Date.now(),seen:it.seen||1});save();renderChips();
+    b.classList.add('on');return toast('Saved to '+sub(it.s).name)}
+  if(a==='hide'){const it=en.it,k=S.found.indexOf(it);it.bad=true;S.found=S.found.filter(f=>f!==it);S.hidden.push(it.vid);save();
+    toast('Hidden for good',()=>{it.bad=false;S.hidden=S.hidden.filter(v=>v!==it.vid);S.found.splice(Math.max(0,k),0,it);save()});return go(1)}
   if(a==='got'||a==='again'){
-    const it=S.items.find(x=>x.id===b.dataset.id);if(!it)return;
+    const it=S.items.find(x=>x.id===b.dataset.id)||S.found.find(x=>x.id===b.dataset.id);if(!it)return;
     b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('sel',x===b));
     if(a==='got'){it.known=(it.known||0)+1;save()}
-    else if(!b.dataset.queued){b.dataset.queued=1;q.splice(Math.min(act+3,q.length),0,{type:'v',it});rebuildFrom(act+1)}
+    else if(!b.dataset.queued){b.dataset.queued=1;q.splice(Math.min(act+3,q.length),0,{type:'v',it});rebuildFrom(act+1);win()}
   }
 };
 $('#moveSub').onclick=e=>{const b=e.target.closest('button');if(!b||!moving)return;moving.s=b.dataset.s;save();renderChips();
@@ -434,7 +608,7 @@ $('#addF').onsubmit=e=>{
   const add=parsed.filter(r=>r.vid&&!r.err&&!r.dup).map(r=>({id:uid(),p:r.p,vid:r.vid,u:r.u,s:addSub,t:topic||r.t||'',at:Date.now(),seen:0}));
   if(!add.length)return;S.items.push(...add);save();renderChips();$('#add').close();
   toast(`Added ${add.length} to ${sub(addSub).name}`);
-  if((preset().w[addSub]||0)>0){if(!q.length||q[0].type==='empty'||act<0)resetFeed();else{q.length=act+1;for(const it of add)q.push({type:'v',it});rebuildFrom(act+1);extend(6);go(1)}}
+  if((preset().w[addSub]||0)>0){if(!q.length||q[0].type==='empty'||act<0)resetFeed();else{q.length=act+1;for(const it of add)q.push({type:'v',it});rebuildFrom(act+1);extend(6);win();go(1)}}
 };
 
 /* ---------- library ---------- */
@@ -463,11 +637,11 @@ $('#libL').onclick=e=>{const b=e.target.closest('button[data-f]');if(!b)return;c
   if(b.dataset.f==='del'){S.items.splice(k,1);toast('Reel deleted',()=>{S.items.splice(k,0,it);save();renderLib();renderChips();libDirty=true})}
   save();libDirty=true;renderLib();renderChips()};
 $('#lib').onclose=()=>{if(libDirty){libDirty=false;refreshAhead()}};
-$('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='study-reels-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+$('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...S,ytKey:'',found:[],disc:{}},null,1)],{type:'application/json'}));a.download='study-reels-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
 $('#imp').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.items))throw 0;let n=0;
-    for(const s of d.subjects||[])if(s&&s.id&&!S.subjects.some(x=>x.id===s.id))S.subjects.push({id:String(s.id),name:String(s.name||'Subject').slice(0,40),color:col(s.color)});
+    for(const s of d.subjects||[])if(s&&s.id&&!S.subjects.some(x=>x.id===s.id))S.subjects.push({id:String(s.id),name:String(s.name||'Subject').slice(0,40),color:col(s.color),q:String(s.q||'').slice(0,2000)});
     for(const p of d.presets||[])if(p&&p.id&&p.w&&!S.presets.some(x=>x.id===p.id))S.presets.push({id:String(p.id),name:String(p.name||'Preset').slice(0,40),w:Object.fromEntries(Object.entries(p.w).map(([k,v])=>[k,Math.max(0,Math.min(100,+v||0))]))});
     for(const i of d.items)if(i&&['yt','tt','ig'].includes(i.p)&&/^[\w-]{5,25}$/.test(i.vid||'')&&!S.items.some(x=>x.p===i.p&&x.vid===i.vid)){S.items.push({id:uid(),p:i.p,vid:i.vid,u:/^https:\/\//.test(i.u||'')?i.u:'',s:String(i.s||''),t:String(i.t||'').slice(0,120),at:+i.at||Date.now(),seen:+i.seen||0,done:!!i.done});n++}
     save();libDirty=true;renderLib();renderChips();toast(`Imported ${n} new reel${n===1?'':'s'}`);
@@ -481,9 +655,29 @@ function renderPre(){
     return `<fieldset class="pre" data-p="${esc(p.id)}"><div class="row"><input data-f="name" value="${esc(p.name)}" aria-label="Preset name"><button class="btn" data-f="del"${S.presets.length<2?' disabled':''}>Delete</button></div>
     ${S.subjects.map(s=>`<div class="sl" style="--c:${col(s.color)}"><span class="hl">${esc(s.name)}</span><input type="range" min="0" max="100" step="5" value="${+p.w[s.id]||0}" data-s="${esc(s.id)}" aria-label="${esc(s.name)} weight in ${esc(p.name)}"><output>${tot?Math.round((+p.w[s.id]||0)/tot*100):0}%</output></div>`).join('')}</fieldset>`}).join('');
   $('#subL').innerHTML=S.subjects.map(s=>{const n=S.items.filter(i=>i.s===s.id).length;
-    return `<div class="subrow" data-s="${esc(s.id)}"><input data-f="name" value="${esc(s.name)}" aria-label="Subject name"><div class="sw">${PAL.map(c=>`<button data-c="${c}" class="${c===s.color?'sel':''}" style="--c:${c}" aria-label="Colour ${c}"></button>`).join('')}</div><button class="btn" data-f="del"${n?` disabled title="Move or delete its ${n} reels first"`:''}>Delete</button></div>`}).join('');
+    return `<div class="subrow" data-s="${esc(s.id)}"><input data-f="name" value="${esc(s.name)}" aria-label="Subject name"><div class="sw">${PAL.map(c=>`<button data-c="${c}" class="${c===s.color?'sel':''}" style="--c:${c}" aria-label="Colour ${c}"></button>`).join('')}</div><button class="btn" data-f="del"${n?` disabled title="Move or delete its ${n} reels first"`:''}>Delete</button>
+      <textarea data-f="q" rows="2" aria-label="Search topics for ${esc(s.name)}" placeholder="Search topics, e.g. kinematics, optics">${esc(s.q||'')}</textarea></div>`}).join('');
   $('#every').value=String(S.every);
+  renderEnd();
 }
+function renderEnd(){
+  const waiting=S.found.filter(f=>!f.seen).length;
+  $('#endStat').textContent=!S.ytKey?"Off. The feed loops the reels you've saved. Add a free YouTube key to keep finding new Shorts for each subject."
+    :keyBad?'Your key was not accepted. Check it was copied in full and that YouTube Data API v3 is enabled for it.'
+    :S.quotaDay===today()?"On, but paused until tomorrow: today's YouTube search allowance is used up. Your saved reels keep playing."
+    :`On. New Shorts are found for each subject as you scroll${waiting?`, ${waiting} ready to watch`:''}.`;
+  $('#ytKey').value=S.ytKey;$('#keyOff').hidden=!S.ytKey;$('#block').value=S.block;$('#refHint').textContent=location.origin+'/*';
+}
+$('#keySave').onclick=async()=>{
+  const k=$('#ytKey').value.trim();if(!k)return toast('Paste a key first');
+  $('#keySave').disabled=true;$('#endStat').textContent='Checking the key…';
+  try{const j=await(await fetch('https://www.googleapis.com/youtube/v3/videos?part=id&id=WnswSVi4hZk&key='+encodeURIComponent(k))).json();
+    if(j.error){keyBad=true;S.ytKey=k}else{keyBad=false;S.ytKey=k;toast('Endless mode is on')}
+  }catch(e){toast('Could not reach YouTube. Check your connection.')}
+  $('#keySave').disabled=false;save();renderEnd();renderChips();preDirty=true;
+};
+$('#keyOff').onclick=()=>{S.ytKey='';keyBad=false;save();renderEnd();renderChips();preDirty=true;toast('Endless mode is off')};
+$('#block').onchange=e=>{S.block=e.target.value.slice(0,1000);save()};
 function openPre(){renderPre();$('#pre').showModal()}
 $('#preL').oninput=e=>{const fs=e.target.closest('fieldset'),p=fs&&S.presets.find(x=>x.id===fs.dataset.p);if(!p)return;
   if(e.target.type==='range'){p.w[e.target.dataset.s]=+e.target.value;const tot=Object.values(p.w).reduce((a,v)=>a+ +v,0);fs.querySelectorAll('input[type=range]').forEach(r=>r.nextElementSibling.textContent=(tot?Math.round(r.value/tot*100):0)+'%')}
@@ -491,7 +685,9 @@ $('#preL').oninput=e=>{const fs=e.target.closest('fieldset'),p=fs&&S.presets.fin
   save();renderChips();if(p.id===S.active)preDirty=true};
 $('#preL').onclick=e=>{const b=e.target.closest('[data-f=del]');if(!b||S.presets.length<2)return;const id=b.closest('fieldset').dataset.p;S.presets=S.presets.filter(p=>p.id!==id);if(S.active===id){S.active=S.presets[0].id;preDirty=true}save();renderPre();renderChips()};
 $('#preNew').onclick=()=>{const p={id:'p-'+uid(),name:'New preset',w:{[S.subjects[0]?.id]:100}};S.presets.push(p);save();renderPre();renderChips();$('#preL').lastElementChild.querySelector('input').select()};
-$('#subL').oninput=e=>{const r=e.target.closest('.subrow'),s=r&&S.subjects.find(x=>x.id===r.dataset.s);if(s&&e.target.dataset.f==='name'){s.name=e.target.value.slice(0,40)||'Subject';save();renderChips();preDirty=true}};
+$('#subL').oninput=e=>{const r=e.target.closest('.subrow'),s=r&&S.subjects.find(x=>x.id===r.dataset.s);if(!s)return;
+  if(e.target.dataset.f==='name'){s.name=e.target.value.slice(0,40)||'Subject';save();renderChips();preDirty=true}
+  if(e.target.dataset.f==='q'){s.q=e.target.value.slice(0,2000);S.disc[s.id]={i:0,tok:{},done:[]};save()}};
 $('#subL').onclick=e=>{const r=e.target.closest('.subrow'),s=r&&S.subjects.find(x=>x.id===r.dataset.s);if(!s)return;const b=e.target.closest('button');if(!b)return;
   if(b.dataset.c){s.color=b.dataset.c}else if(b.dataset.f==='del'&&!S.items.some(i=>i.s===s.id)){S.subjects=S.subjects.filter(x=>x!==s);for(const p of S.presets)delete p.w[s.id]}
   save();renderPre();renderChips();preDirty=true};
@@ -518,10 +714,12 @@ document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{e.preventDefault();dragN=0;document.body.classList.remove('dragging');const t=e.dataTransfer.getData('text/uri-list')||e.dataTransfer.getData('text/plain');if(t)openAdd(t)});
 const sp=new URLSearchParams(location.search),shared=['url','text','title','add'].map(k=>sp.get(k)).filter(Boolean).join('\n');
 
+if(location.hostname==='localhost')window.__sr={get q(){return q},get act(){return act},live,get S(){return S}}; /* test hook, local only */
 renderChips();resetFeed();
 if(shared){history.replaceState(null,'',location.pathname);openAdd(shared)}
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
+<script src="https://www.youtube.com/iframe_api" async></script>
 </body>
 </html>

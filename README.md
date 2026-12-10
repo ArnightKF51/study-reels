@@ -27,7 +27,22 @@ It has to be served from an `https://` address: the video players won't load fro
 - **iPhone:** *Share* → *Copy link*, open Study Reels, tap **+** → *Paste from clipboard*.
 - **Computer:** paste a whole list of links at once, or drag a link onto the page.
 
+## Endless mode
+
+With a free YouTube key, the feed keeps finding new YouTube Shorts for each subject in the preset you're on, so it never runs out. Your own saved reels still come first.
+
+1. *Edit presets → Endless mode → How to get a free YouTube key* has the steps (about 5 minutes in Google Cloud Console).
+2. Restrict the key to this site's address and to *YouTube Data API v3*.
+3. Paste it in and tap *Save key*.
+
+- Each subject has a list of search topics you can edit. Found videos whose title or channel contains a blocked word (prank, skit, meme…) are skipped.
+- A found Short shows **New**. Tap the bookmark to keep it in your library, or ⦸ to never see it again.
+- The free allowance is about 100 searches a day. If it runs out, the feed carries on with your saved reels until the next day.
+- The key stays in this browser only. It isn't included in library exports.
+
 ## Good to know
+
+- The next 3 reels load and buffer in the background while you watch, so swiping is instant.
 
 - Your library is stored in the browser on each device. Use *Library → Export* and *Import* to move it between phone and computer, or to back it up.
 - On iPhone, the home-screen app and Safari keep separate libraries. Pick one and stick with it.
